@@ -1,9 +1,11 @@
-"""Guitar-Electronics.eu adapter: a Polish Shoper store (EUR) selling bare PCBs for classic
-circuits. Each product page links a short PDF with a parts-placement list ('R1 1M'), a wiring
-diagram and a bill of materials by value ('330R 1pcs. "R3"')."""
+"""Guitar-Electronics.eu adapter: a Polish WooCommerce store (EUR; a Shoper store until December 2026)
+selling bare PCBs for classic circuits. The Store API lists the products; each product page's PDF tab
+links a short PDF with a parts-placement list ('R1 1M'), a wiring diagram and a bill of materials by
+value ('330R 1pcs. "R3"')."""
 from __future__ import annotations
 
 import html as _html
+import json
 import re
 from typing import Iterable
 
@@ -16,7 +18,7 @@ from . import register
 from .base import Adapter, clean_text, html_to_text
 
 BASE = "https://guitar-electronics.eu"
-CATEGORY = f"{BASE}/en_US/c/KITs-PCBs/13"
+API = f"{BASE}/wp-json/wc/store/v1/products?per_page=100&page={{page}}"
 _SKIP = re.compile(r"PSU|enclosure|kit", re.I)
 _BASED_ON = {
     "69-fuzz": "Dallas Arbiter Fuzz Face", "ac-booster": "Xotic AC Booster", "accutronics": "Accutronics spring reverb driver",
@@ -51,9 +53,11 @@ def parse_layout_lists(pages: list[str]) -> list[BomRow]:
     for m in _PCS.finditer(text):
         value, refs = m.group(1), m.group(3).split()
         value = re.sub(r"^Trimpot\s+", "", value)
+        bp = re.fullmatch(r"(.*?\d[pnuµ]F?)\s*(bipolar|BP|NP)", value, re.I)  # '10uBipolar 4pcs.'
+        value = bp.group(1) if bp else value
         for ref in refs:
             if re.fullmatch(r"[A-Z]{1,3}\d{1,3}", ref) and ref not in rows:
-                r = normalize_row(BomRow(ref=ref, value=value, notes="trimmer" if "Trimpot" in m.group(1) else ""))
+                r = normalize_row(BomRow(ref=ref, value=value, notes="trimmer" if "Trimpot" in m.group(1) else "bipolar" if bp else ""))
                 if is_plausible(r):
                     rows[ref] = r
     for ln in text.splitlines():
@@ -73,43 +77,54 @@ def parse_layout_lists(pages: list[str]) -> list[BomRow]:
 class GuitarElectronics(Adapter):
     vendor = "guitarelectronics"
 
+    def __init__(self, fetcher):
+        super().__init__(fetcher)
+        self.products: dict[str, dict] = {}
+
     def list_targets(self) -> Iterable[str]:
-        seen: set[str] = set()
-        for page in range(1, 12):
-            h = self.f.get_text(f"{CATEGORY}/{page}", ".html") or ""
-            links = sorted(set(re.findall(r'href="(/en_US/p/[^"/]+/\d+)"', h)))
-            if not links or all(l in seen for l in links):
+        page = 1
+        while True:
+            raw = self.f.get_text(API.format(page=page), ".json")
+            items = json.loads(raw) if raw else []
+            for pr in items:
+                if "pcb" in pr["slug"] and not _SKIP.search(pr["slug"]):
+                    self.products[pr["permalink"]] = pr
+                    yield pr["permalink"]
+            if len(items) < 100:
                 break
-            for l in links:
-                seen.add(l)
-                slug = l.split("/")[3]
-                if "PCB" in slug and not _SKIP.search(slug):
-                    yield BASE + l
+            page += 1
 
     def parse(self, url: str) -> Circuit | None:
-        h = self.f.get_text(url, ".html")
-        if not h:
+        pr = self.products.get(url)
+        if not pr:
             return None
-        slug = url.split("/")[-2].lower()
-        title = clean_text(_html.unescape(re.sub(r"<[^>]+>", "", (re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S) or [None, ""])[1])))
-        name = re.sub(r"\s*\(?\bPCB\b(?:\s*set)?\)?\s*$|\s+PCB\s+set$", "", title, flags=re.I).strip()
+        h = self.f.get_text(url, ".html")
+        if not h:  # a listed product whose page did not load: an error, so the run marks nothing delisted
+            raise RuntimeError(f"product page did not load: {url}")
+        slug = pr["slug"]
+        name = re.sub(r"\s*\(?\bPCB\b(?:\s*set)?\)?\s*$|\s+PCB\s+set$", "", clean_text(_html.unescape(pr["name"])), flags=re.I).strip()
         name = " ".join(w if re.search(r"\d", w) or all(part in _ACRONYMS for part in re.split(r"[^A-Za-z0-9]+", w) if part) else "-".join(x.capitalize() for x in w.split("-")) for w in name.split())
-        name = re.sub(r"\bOf\b", "of", name).replace("Hog's", "Hog's").replace("Sansamp", "SansAmp").replace("Univibe", "Uni-Vibe")
-        price = re.search(r'class="main-price">\s*€\s*([\d.,]+)', h)
-        stock = re.search(r'<span class="second">\s*([^<]+?)\s*</span>', h)
-        desc = html_to_text((re.search(r'itemprop="description"[^>]*>(.*?)</div>\s*</div>', h, re.S) or [None, ""])[1])
-        img = re.search(r'property="og:image" content="([^"]+)"', h)
-        pdfs = re.findall(r'href="(/en_US/p/file/[^"]+\.pdf)"', h, re.I)
+        name = name.replace("\u2019", "'")  # WordPress curls apostrophes
+        name = re.sub(r"\bOf\b", "of", name).replace("Sansamp", "SansAmp").replace("Univibe", "Uni-Vibe")
+        prices = pr.get("prices") or {}
+        price = int(prices["price"]) / 10 ** prices.get("currency_minor_unit", 2) if prices.get("price") else None
+        desc = html_to_text(pr.get("description") or "")
+        imgs = pr.get("images") or []
+        # The PDF tab: one Download button per attachment, its name (often empty) in the heading above it.
+        docs = [(clean_text(_html.unescape(re.sub(r"<[^>]+>", "", n))), _html.unescape(u)) for n, u in
+                re.findall(r'<h4 class="wcpoa_attachment_name[^"]*">(.*?)</h4>\s*<a class="wcpoa_attachmentbtn" href="([^"]+)"', h, re.S)]
+        pdfs = [u for _, u in docs]
         based_on = next((v for k, v in _BASED_ON.items() if k in slug), "")
         c = Circuit(vendor=self.vendor, slug=slug.replace("-pcb", "").replace("-set", ""), name=name, url=url, based_on=based_on, description=desc[:700],
-                    price=float(price.group(1).replace(",", ".")) if price else None, currency="EUR",
-                    in_stock=None if not stock else "in stock" in stock.group(1).lower(), doc_url=BASE + pdfs[0] if pdfs else url,
-                    image_url=img.group(1) if img else "", enclosure=find_enclosure(desc))
-        for p in pdfs[1:]:
-            c.extra_docs[_html.unescape(p.rsplit("/", 1)[-1]).replace("-", " ")[:40]] = BASE + p
+                    price=price, currency="EUR", in_stock=bool(pr.get("is_in_stock")), doc_url=pdfs[0] if pdfs else url,
+                    image_url=imgs[0]["src"] if imgs else "", enclosure=find_enclosure(desc))
+        for i, (n, u) in enumerate(docs[1:], 2):
+            c.extra_docs[n[:40] or f"Document {i}"] = u
         if pdfs:
-            pdf = self.f.get_file(BASE + pdfs[0], ".pdf")
-            if pdf and pdf.read_bytes()[:5] == b"%PDF-":
+            pdf = self.f.get_file(pdfs[0], ".pdf")
+            if not pdf:  # a failed download would store the board with no parts list
+                raise RuntimeError(f"build document did not load: {pdfs[0]}")
+            if pdf.read_bytes()[:5] == b"%PDF-":
                 c.doc_local = str(pdf.relative_to(DATA_DIR))
                 pages = pdf_text_pages(pdf)
                 res = process_document(pdf, self.vendor, c.slug)

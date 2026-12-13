@@ -256,6 +256,9 @@ GitHub Release notes.
   and pots are grouped by taper (A, B, C, W, none) and ordered by resistance.
 
 ### Fixed
+- Guitar Electronics moved its store from Shoper to WooCommerce, and the weekly refresh found none of its boards. The adapter now reads the new store's product list and each product's PDF tab; the 63 boards it still sells keep their pages, and NF-1, Quack and Slow Gear, which it no longer sells, are marked delisted. A product page or build document that fails to load is now an error, so a dropped connection no longer stores a board without its parts list or marks it delisted. The Signal Splitter's capacitors written '10uBipolar' are read as 10u, bipolar.
+- Bent Fishbowl Mini EVH: D1 is a 1N4007 (the schematic reading had 'LN4007').
+- The weekly refresh summary listed every earlier week's delisting warnings again; it now reads only this run's vendor logs.
 - Security: every page now carries a content security policy (scripts only from the site, and Kit's start-up script by its hash) and is sent with headers that stop other sites framing it, stop content-type sniffing, trim the referrer, turn off camera, microphone, location, payment and USB, and keep browsers on https. The export also empties any link that would run script (`javascript:`, `vbscript:` or a `data:` URL) before a scraped value can reach a page; no source has one today.
 - The Amplified Parts parser's 'Q1 & Q2' pattern no longer slows down exponentially on long runs of transistor designators.
 - HotKits boards also sold as a kit or an assembled board lost their PCB price to the kit's price text, and their pages were missing from the site since the 1 November refresh.

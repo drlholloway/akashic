@@ -34,6 +34,8 @@ Key = str | tuple[str, str]
 CORRECTIONS: dict[str, dict[Key, str | None]] = {
     # Jon Patton Rust Bunny: the board file values Q4 '2N088', a typo; Q1 to Q3 are 2N5088s (checked 2026-10-15).
     "midwayfair:rust-bunny": {"Q4": "2N5088"},
+    # Bent Fishbowl Mini EVH: the schematic OCR reads D1 as 'LN4007'; the drawing prints 1N4007 (checked 2026-12-13).
+    "bentfishbowl:mini-evh": {"D1": "1N4007"},
     # Dead End FX Zuul: OCR reads IC3 as 'LhI3Z24' (reported 2026-09-29).
     "deadendfx:zuul": {"IC3": "LM324", "D5": "1N4148", "D6": "1N4148"},  # D5/D6 read '1n414' (2026-10-09)
     # Dead End FX 2952: the schematic prints CLEAN A15K, the parts table A20K; A20K is right (reported 2026-09-29).

@@ -28,7 +28,9 @@ export LOG_DIR FAILED
       sleep 20
     done
     echo "$1" >> "$FAILED"' sh
-grep -h "no longer listed\|far fewer than the library" "$LOG_DIR"/*.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | sort -u
+# This run's vendor logs only: the dated logs (this one included) would repeat every earlier week's lines.
+grep -h --exclude='20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' "no longer listed\|far fewer than the library" "$LOG_DIR"/*.log 2>/dev/null |
+  sed 's/\x1b\[[0-9;]*m//g' | sort -u
 
 .venv/bin/pcblib stats | tail -3
 # Rebuild the graph Claude queries (akashic-graph in .mcp.json), whether or not the site deploys.
