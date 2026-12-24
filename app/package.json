@@ -18,17 +18,17 @@
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-static": "^4.0.1",
-		"@sveltejs/kit": "^3.5.1",
-		"@sveltejs/vite-plugin-svelte": "^7.3.3",
-		"@types/node": "^26.6.11",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
+		"@types/node": "^26.6.12",
 		"@unplugin-pwa/core": "^0.0.13",
 		"@vite-pwa/sveltekit": "^2.0.6",
 		"magicast": "^0.5.5",
-		"svelte": "^5.60.2",
-		"svelte-check": "^4.7.9",
+		"svelte": "^5.63.0",
+		"svelte-check": "^4.8.1",
 		"typescript": "^6.0.3",
-		"vite": "^8.4.1",
-		"wrangler": "^4.171.1"
+		"vite": "^8.4.5",
+		"wrangler": "^4.176.2"
 	},
 	"dependencies": {
 		"minisearch": "^7.2.0"
